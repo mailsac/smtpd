@@ -23,11 +23,11 @@ func InitPseudoRandomNumberGeneratorFallback() {
 
 func getCounter() string {
 	charmux.Lock()
+	defer charmux.Unlock()
 	_counter++
 	if _counter > charIndexes {
 		_counter = 0
 	}
-	charmux.Unlock()
 	return string(_charset[_counter])
 }
 

@@ -374,6 +374,10 @@ ReadLoop:
 			}
 		// https://tools.ietf.org/html/rfc2821#section-4.1.1.3
 		case "RCPT":
+			if conn.transaction == 0 || conn.FromAddr == nil {
+				conn.WriteSMTP(503, "Need MAIL before RCPT")
+				continue
+			}
 			if to, err := s.GetAddressArg("TO", args); err == nil {
 				conn.ToAddr = append(conn.ToAddr, to)
 				conn.WriteSMTP(250, "Accepted")
@@ -382,10 +386,15 @@ ReadLoop:
 			}
 		// https://tools.ietf.org/html/rfc2821#section-4.1.1.4
 		case "DATA":
+			// Never call the recipient handler with a missing or stale envelope.
+			if conn.transaction == 0 || conn.FromAddr == nil || len(conn.ToAddr) == 0 {
+				conn.WriteSMTP(503, "Need MAIL and RCPT before DATA")
+				continue
+			}
 			passedRCPT := true
 			messageID := NewMessageID()
 
-			if len(conn.ToAddr) > 0 && s.OnRcpt != nil {
+			if s.OnRcpt != nil {
 				err := s.OnRcpt(conn.ToAddr, conn, messageID)
 				if err != nil {
 					passedRCPT = false
