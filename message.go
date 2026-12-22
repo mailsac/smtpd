@@ -3,6 +3,7 @@ package smtpd
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"io/ioutil"
@@ -262,6 +263,10 @@ func NewMessage(conn *Conn, data []byte, rcpt []*mail.Address, logger *log.Logge
 	from, err := m.Header.AddressList("From")
 	if err != nil {
 		return nil, err
+	}
+	// "From: undisclosed:;" is a valid, empty address group: no error and no address.
+	if len(from) == 0 {
+		return nil, errors.New("mail: no address in From header")
 	}
 
 	raw, err := ioutil.ReadAll(m.Body)

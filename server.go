@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"os"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -68,6 +69,9 @@ type Server struct {
 
 	// help message to display in response to a HELP request
 	Help string
+
+	// OnPanic, when set, is told about a panic that ended a connection, for metrics and alerts
+	OnPanic func(recovered interface{})
 
 	// Logger to print out status info
 	// TODO: implement better logging with configurable verbosity
@@ -261,6 +265,18 @@ func (s *Server) handleMessage(m *Message) error {
 // HandleSMTP handles a single SMTP request
 func (s *Server) HandleSMTP(conn *Conn) error {
 	defer conn.Close()
+	// A panic ends this connection only. Without this, one message that hits a bug stops the
+	// process and drops everyone's mail.
+	defer func() {
+		if r := recover(); r != nil {
+			s.Logger.Printf("%v PANIC in SMTP connection, closing it: %v\n%s", conn.ID, r, debug.Stack())
+			// Temporary failure: the sender keeps the message and tries again.
+			conn.WriteSMTP(451, "Internal error, try again later")
+			if s.OnPanic != nil {
+				s.OnPanic(r)
+			}
+		}
+	}()
 	conn.WriteSMTP(220, fmt.Sprintf("%v %v", s.Name, time.Now().Format(time.RFC1123Z)))
 
 ReadLoop:
